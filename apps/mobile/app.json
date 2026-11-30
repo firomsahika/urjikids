@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "UrjiiKids",
+    "slug": "urjiikids",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "urjiikids",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.urjiikids.app"
+    },
+    "android": {
+      "package": "com.urjiikids.app",
+      "minSdkVersion": 26
+    },
+    "plugins": ["expo-router"]
+  }
+}
+

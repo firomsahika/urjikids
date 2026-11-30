@@ -1,0 +1,324 @@
+// =============================================================================
+// PRISMA DATABASE SCHEMA: UrjiiKids Platform (v3.0)
+// Target Engine: PostgreSQL 16+
+// ORM: Prisma Client API
+// =============================================================================
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+// -----------------------------------------------------------------------------
+// ENUMS
+// -----------------------------------------------------------------------------
+
+enum OrgType {
+  SCHOOL
+  NGO
+  PILOT_PARTNER
+}
+
+enum MarketRegion {
+  DOMESTIC_ET
+  DIASPORA
+}
+
+enum LanguageCode {
+  OM // Afaan Oromo
+  AM // Amharic
+  EN // English
+}
+
+enum AgeTier {
+  EXPLORER_4_6
+  BUILDER_7_9
+  INNOVATOR_10_12
+}
+
+enum SubjectCategory {
+  LITERACY
+  ARITHMETIC
+  READING
+  STEM_LAB
+  BLOCK_CODING
+  MINI_GAME
+  SCENE_EXPLORER
+}
+
+enum LessonType {
+  TRACING
+  WRITING_BOARD
+  ARITHMETIC
+  READING_ALOUD
+  SPEAKING_DIALOGUE
+  LISTENING_MEMORY
+  STEM_SIM
+  BLOCK_CODING
+  QUIZ_PUZZLE
+  SCENE_TAP
+}
+
+enum PaymentProvider {
+  TELEBIRR
+  CHAPA
+  CBE_BIRR
+  STRIPE
+  APPLE_IAP
+  GOOGLE_PLAY
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+// -----------------------------------------------------------------------------
+// MULTI-TENANT & USER ACCOUNT MODELS
+// -----------------------------------------------------------------------------
+
+/// Organizations managing multi-seat institutional access (Schools, NGOs, Partners)
+model Organization {
+  id               String          @id @default(uuid()) @db.Uuid
+  name             String          @db.VarChar(191)
+  orgType          OrgType         @default(SCHOOL)
+  city             String?         @db.VarChar(100)
+  region           String?         @db.VarChar(100)
+  seatLimit        Int             @default(50)
+  licenseExpiresAt DateTime        @db.Timestamptz(6)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(6)
+
+  parents          ParentAccount[]
+
+  @@map("organizations")
+}
+
+/// Primary parent/guardian account supporting domestic mobile OTP and diaspora auth
+model ParentAccount {
+  id                   String          @id @default(uuid()) @db.Uuid
+  organizationId       String?         @db.Uuid
+  phoneE164            String?         @unique @db.VarChar(32)
+  email                String?         @unique @db.VarChar(191)
+  passwordHash         String?         @db.VarChar(255)
+  marketRegion         MarketRegion    @default(DOMESTIC_ET)
+  preferredUiLang      LanguageCode    @default(AM)
+  dailyScreenLimitMins Int             @default(30)
+  parentalPinHash      String?         @db.VarChar(255)
+  createdAt            DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime        @updatedAt @db.Timestamptz(6)
+
+  organization         Organization?   @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  children             ChildProfile[]
+  subscriptions        Subscription[]
+
+  @@index([marketRegion])
+  @@map("parent_accounts")
+}
+
+/// Child profile (max 4 per parent account) storing avatar configurations and progress summaries
+model ChildProfile {
+  id                  String                @id @default(uuid()) @db.Uuid
+  parentId            String                @db.Uuid
+  displayName         String                @db.VarChar(64)
+  birthYear           Int                   @db.SmallInt
+  ageTier             AgeTier               @default(EXPLORER_4_6)
+  primaryLearningLang LanguageCode          @default(OM)
+  bridgeLang          LanguageCode          @default(AM)
+  avatarConfig        Json                  @default("{}") @db.JsonB
+  virtualStars        Int                   @default(0)
+  currentStreakDays   Int                   @default(0)
+  lastActiveDate      DateTime?             @db.Date
+  deletedAt           DateTime?             @db.Timestamptz(6)
+  createdAt           DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @db.Timestamptz(6)
+
+  parent              ParentAccount         @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  conceptMasteries    ChildConceptMastery[]
+  activityLogs        LearningActivityLog[]
+
+  @@index([parentId, deletedAt])
+  @@map("child_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// CURRICULUM & OFFLINE CONTENT PACK MODELS
+// -----------------------------------------------------------------------------
+
+/// Modular versioned offline content packages hosted on Cloudflare R2 CDN
+model ContentPack {
+  id              String          @id @default(uuid()) @db.Uuid
+  slug            String          @unique @db.VarChar(128)
+  ageTier         AgeTier
+  subject         SubjectCategory
+  version         Int             @default(1)
+  bundleSizeBytes BigInt
+  r2ManifestUrl   String          @db.VarChar(512)
+  checksumSha256  String          @db.Char(64)
+  isFreeTier      Boolean         @default(false)
+  publishedAt     DateTime        @default(now()) @db.Timestamptz(6)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(6)
+
+  lessons         Lesson[]
+
+  @@index([ageTier, subject])
+  @@map("content_packs")
+}
+
+/// Ordered lessons container inside content packages
+model Lesson {
+  id                    String                @id @default(uuid()) @db.Uuid
+  packId                String                @db.Uuid
+  sequenceOrder         Int                   @db.SmallInt
+  lessonType            LessonType
+  titleI18n             Json                  @db.JsonB
+  estimatedDurationSecs Int                   @default(300)
+  starReward            Int                   @default(5)
+  createdAt             DateTime              @default(now()) @db.Timestamptz(6)
+
+  pack                  ContentPack           @relation(fields: [packId], references: [id], onDelete: Cascade)
+  learningItems         LearningItem[]
+  activityLogs          LearningActivityLog[]
+
+  @@index([packId, sequenceOrder])
+  @@map("lessons")
+}
+
+/// Individual interactive learning steps within a lesson
+model LearningItem {
+  id                 String                @id @default(uuid()) @db.Uuid
+  lessonId           String                @db.Uuid
+  itemOrder          Int                   @db.SmallInt
+  conceptKey         String                @db.VarChar(128)
+  promptI18n         Json                  @db.JsonB
+  audioPathsI18n     Json                  @db.JsonB
+  visualAssetPath    String                @db.VarChar(255)
+  interactionPayload Json                  @db.JsonB
+  phoneticTargetI18n Json?                 @db.JsonB
+
+  lesson             Lesson                @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  activityLogs       LearningActivityLog[]
+
+  @@index([lessonId, itemOrder])
+  @@index([conceptKey])
+  @@map("learning_items")
+}
+
+// -----------------------------------------------------------------------------
+// ADAPTIVE MASTERY & SYNC LOGGING
+// -----------------------------------------------------------------------------
+
+/// Modified SM-2 Spaced-Repetition tracking state per child, concept, and language
+model ChildConceptMastery {
+  id              String       @id @default(uuid()) @db.Uuid
+  childId         String       @db.Uuid
+  conceptKey      String       @db.VarChar(128)
+  languageCode    LanguageCode
+  attemptsCount   Int          @default(0)
+  correctCount    Int          @default(0)
+  masteryScore    Float        @default(0.0)
+  easinessFactor  Float        @default(2.50)
+  intervalMinutes Int          @default(0)
+  nextReviewAt    DateTime     @default(now()) @db.Timestamptz(6)
+  lastLessonType  LessonType?
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(6)
+
+  child           ChildProfile @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([childId, conceptKey, languageCode])
+  @@index([childId, nextReviewAt])
+  @@map("child_concept_masteries")
+}
+
+/// Append-only activity evaluation log generated client-side with UUIDv7
+model LearningActivityLog {
+  id                 String       @id @db.Uuid
+  childId            String       @db.Uuid
+  lessonId           String       @db.Uuid
+  learningItemId     String       @db.Uuid
+  languageCode       LanguageCode
+  isCorrect          Boolean
+  pronunciationScore Float?
+  responseLatencyMs  Int
+  timeSpentMs        Int
+  completedAtDevice  DateTime     @db.Timestamptz(6)
+  syncedAtServer     DateTime     @default(now()) @db.Timestamptz(6)
+
+  child              ChildProfile @relation(fields: [childId], references: [id], onDelete: Cascade)
+  lesson             Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  learningItem       LearningItem @relation(fields: [learningItemId], references: [id], onDelete: Cascade)
+
+  @@index([childId, completedAtDevice])
+  @@map("learning_activity_logs")
+}
+
+// -----------------------------------------------------------------------------
+// SCENE EXPLORER (MODULE 4 INTERACTIVE DICTIONARY)
+// -----------------------------------------------------------------------------
+
+/// Master definition for Interactive Scene Explorer object mappings
+model SceneObjectDictionary {
+  id              String   @id @default(uuid()) @db.Uuid
+  sceneSlug       String   @db.VarChar(128)
+  objectKey       String   @db.VarChar(128)
+  boundingBoxJson Json     @db.JsonB
+  labelsI18n      Json     @db.JsonB
+  phoneticsI18n   Json     @db.JsonB
+  audioPathsI18n  Json     @db.JsonB
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([sceneSlug, objectKey])
+  @@map("scene_object_dictionaries")
+}
+
+// -----------------------------------------------------------------------------
+// SUBSCRIPTIONS & PAYMENT AUDITING
+// -----------------------------------------------------------------------------
+
+/// Parent subscription state supporting domestic mobile money and diaspora payment rails
+model Subscription {
+  id                 String                @id @default(uuid()) @db.Uuid
+  parentId           String                @db.Uuid
+  provider           PaymentProvider
+  status             SubscriptionStatus    @default(PENDING)
+  externalTxRef      String?               @unique @db.VarChar(255)
+  planIdentifier     String                @db.VarChar(64)
+  currency           String                @db.Char(3)
+  amountPaid         Decimal               @db.Decimal(10, 2)
+  currentPeriodStart DateTime              @db.Timestamptz(6)
+  currentPeriodEnd   DateTime              @db.Timestamptz(6)
+  canceledAt         DateTime?             @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @db.Timestamptz(6)
+
+  parent             ParentAccount         @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  webhookEvents      PaymentWebhookEvent[]
+
+  @@index([parentId, status])
+  @@map("subscriptions")
+}
+
+/// Raw audit table for all incoming financial gateway webhooks
+model PaymentWebhookEvent {
+  id              String          @id @default(uuid()) @db.Uuid
+  subscriptionId  String?         @db.Uuid
+  provider        PaymentProvider
+  eventId         String          @unique @db.VarChar(255)
+  payloadJson     Json            @db.JsonB
+  processed       Boolean         @default(false)
+  processingError String?         @db.Text
+  receivedAt      DateTime        @default(now()) @db.Timestamptz(6)
+
+  subscription    Subscription?   @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@map("payment_webhook_events")
+}
+

@@ -1,0 +1,28 @@
+{
+  "name": "urjiikids-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "UrjiiKids: Trilingual (Afaan Oromo, Amharic, English), offline-first, AI-powered gamified learning platform for ages 4-12",
+  "scripts": {
+    "dev:api": "pnpm --filter @urjiikids/api dev",
+    "dev:mobile": "pnpm --filter @urjiikids/mobile start",
+    "build:shared": "pnpm --filter @urjiikids/shared-types build",
+    "build:curriculum": "pnpm --filter @urjiikids/curriculum-builder build-packs",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
+  }
+}
+
