@@ -8,6 +8,7 @@ import { TrilingualPill } from '../components/TrilingualPill';
 import { ParentGateModal } from '../components/ParentGateModal';
 import { UrjiiMascot } from '../components/UrjiiMascot';
 import { TactileButton } from '../components/TactileButton';
+import { BottomNavBar } from '../components/BottomNavBar';
 import { COLORS } from '../theme/tokens';
 
 export default function RootLayout() {
@@ -69,6 +70,8 @@ export default function RootLayout() {
         }}
       />
 
+      <BottomNavBar />
+
       <ParentGateModal visible={gateOpen} onClose={() => setGateOpen(false)} />
       </SafeAreaView>
     </View>
@@ -78,21 +81,18 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   webOuter: {
     flex: 1,
-    backgroundColor: Platform.OS === 'web' ? '#E2E8F0' : COLORS.creamBg,
+    backgroundColor: Platform.OS === 'web' ? '#F1F5F9' : COLORS.creamBg,
     alignItems: Platform.OS === 'web' ? 'center' : 'stretch',
     justifyContent: 'center',
   },
   webPhoneFrame: {
     width: '100%',
-    maxWidth: 430,
-    maxHeight: 880,
-    borderRadius: 32,
-    overflow: 'hidden',
-    borderWidth: 8,
-    borderColor: '#1E293B',
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
+    maxWidth: 460,
+    flex: 1,
+    backgroundColor: COLORS.creamBg,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
   },
   safe: {
     flex: 1,

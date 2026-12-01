@@ -77,6 +77,7 @@ interface AppState {
   dailyLimitMins: 20 | 30 | 45;
   isSleepingTime: boolean;
   masteryMap: Record<string, MasteryState>;
+  lessonCounts: Record<string, number>;
   syncOutbox: SyncOutboxRecord[];
 
   selectProfile: (childId: string) => void;
@@ -100,6 +101,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   dailyLimitMins: 30,
   isSleepingTime: false,
   masteryMap: {},
+  lessonCounts: {},
   syncOutbox: [],
 
   selectProfile: (childId) =>
@@ -146,8 +148,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       status: 'PENDING',
     };
 
+    const countKey = `${childId}:${lessonType}`;
     set((s) => ({
       masteryMap: { ...s.masteryMap, [key]: nextMastery },
+      lessonCounts: { ...s.lessonCounts, [countKey]: (s.lessonCounts[countKey] ?? 0) + 1 },
       syncOutbox: [...s.syncOutbox, outboxEntry],
       profiles: s.profiles.map((p) =>
         p.id === childId ? { ...p, virtualStars: p.virtualStars + starsEarned } : p,

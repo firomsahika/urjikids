@@ -1,6 +1,6 @@
 import type { TrilingualText } from '@urjiikids/shared-types';
 
-export type WritingStage = 'LETTERS_NUMBERS' | 'SIMPLE_WORDS' | 'SENTENCES';
+export type WritingStage = 'LETTERS_NUMBERS' | 'NUMBERS' | 'SIMPLE_WORDS' | 'SENTENCES';
 
 export interface WritingBoardItem {
   id: string;
@@ -24,12 +24,67 @@ export const WRITING_BOARD_ITEMS: WritingBoardItem[] = [
   },
   {
     id: 'wb-number-1',
-    stage: 'LETTERS_NUMBERS',
+    stage: 'NUMBERS',
+    modelText: { om: '1', am: '1', en: '1' },
+    hint: {
+      om: 'Lakkoofsa 1 (Tokko) sarara irra barreessi.',
+      am: 'ቁጥር 1 (አንድ) በመስመሩ ላይ ጻፍ።',
+      en: 'Write number 1 (One) neatly on the line.',
+    },
+    minStrokes: 1,
+  },
+  {
+    id: 'wb-number-2',
+    stage: 'NUMBERS',
+    modelText: { om: '2', am: '2', en: '2' },
+    hint: {
+      om: 'Lakkoofsa 2 (Lama) barreessi.',
+      am: 'ቁጥር 2 (ሁለት) ጻፍ።',
+      en: 'Write number 2 (Two) smoothly.',
+    },
+    minStrokes: 1,
+  },
+  {
+    id: 'wb-number-3',
+    stage: 'NUMBERS',
+    modelText: { om: '3', am: '3', en: '3' },
+    hint: {
+      om: 'Lakkoofsa 3 (Sadii) barreessi.',
+      am: 'ቁጥር 3 (ሦስት) ጻፍ።',
+      en: 'Write number 3 (Three) on the paper.',
+    },
+    minStrokes: 1,
+  },
+  {
+    id: 'wb-number-4',
+    stage: 'NUMBERS',
+    modelText: { om: '4', am: '4', en: '4' },
+    hint: {
+      om: 'Lakkoofsa 4 (Afur) barreessi.',
+      am: 'ቁጥር 4 (አራት) ጻፍ።',
+      en: 'Write number 4 (Four) neatly.',
+    },
+    minStrokes: 2,
+  },
+  {
+    id: 'wb-number-5',
+    stage: 'NUMBERS',
+    modelText: { om: '5', am: '5', en: '5' },
+    hint: {
+      om: 'Lakkoofsa 5 (Shan) barreessi.',
+      am: 'ቁጥር 5 (አምስት) ጻፍ።',
+      en: 'Write number 5 (Five) on the line.',
+    },
+    minStrokes: 1,
+  },
+  {
+    id: 'wb-number-7',
+    stage: 'NUMBERS',
     modelText: { om: '7', am: '7', en: '7' },
     hint: {
-      om: 'Lakkoofsa 7 sarara irra barreessi.',
-      am: 'ቁጥር 7ን በመስመሩ ላይ ጻፍ።',
-      en: 'Write the number 7 neatly on the line.',
+      om: 'Lakkoofsa 7 (Torba) sarara irra barreessi.',
+      am: 'ቁጥር 7 (ሰባት) በመስመሩ ላይ ጻፍ።',
+      en: 'Write number 7 (Seven) neatly on the line.',
     },
     minStrokes: 1,
   },

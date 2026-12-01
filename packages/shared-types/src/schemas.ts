@@ -13,6 +13,12 @@ export const LessonTypeSchema = z.enum([
   'BLOCK_CODING',
   'QUIZ_PUZZLE',
   'SCENE_TAP',
+  'MATCHING_LINE',
+  'COLOR_QUIZ',
+  'BODY_ORGANS',
+  'DRAWING_BOARD',
+  'HEALTH_ROUTINE',
+  'MUSIC_STAGE',
 ]);
 
 export const TrilingualTextSchema = z.object({
