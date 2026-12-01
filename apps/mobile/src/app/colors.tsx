@@ -43,13 +43,13 @@ export default function ColorsScreen() {
 
   const target = COLOR_ITEMS[quizIdx % COLOR_ITEMS.length];
 
-  // Build 4 deterministic options containing the target color
-  const options = [
-    target,
-    COLOR_ITEMS[(quizIdx + 1) % COLOR_ITEMS.length],
-    COLOR_ITEMS[(quizIdx + 2) % COLOR_ITEMS.length],
-    COLOR_ITEMS[(quizIdx + 4) % COLOR_ITEMS.length],
-  ].sort((a, b) => a.id.localeCompare(b.id));
+  // Build 4 dynamically shuffled options containing the target color
+  const options = React.useMemo(() => {
+    const others = COLOR_ITEMS.filter((c) => c.id !== target.id)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 3);
+    return [target, ...others].sort(() => Math.random() - 0.5);
+  }, [target, quizIdx]);
 
   const handleAnswer = (chosenId: string) => {
     const correct = chosenId === target.id;

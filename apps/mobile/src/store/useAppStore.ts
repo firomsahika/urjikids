@@ -1,12 +1,17 @@
 import { create } from 'zustand';
 import {
   OfflineAdaptiveScheduler,
+  type AgeTier,
+  type AvatarConfig,
   type ChildProfileDTO,
   type LanguageCode,
   type LessonType,
   type MasteryState,
 } from '@urjiikids/shared-types';
 import type { SyncOutboxRecord } from '../db/localSchema';
+import { createProfileOnServer, syncOutboxToServer } from '../services/apiClient';
+
+const STORAGE_KEY = 'urjiikids_persisted_state_v1';
 
 const INITIAL_PROFILES: ChildProfileDTO[] = [
   {
@@ -70,6 +75,39 @@ function createSimpleUuidV7(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7000-8000-${rand}00000000`;
 }
 
+interface PersistedSlice {
+  profiles: ChildProfileDTO[];
+  activeChildId: string | null;
+  activeLang: LanguageCode;
+  dailyLimitMins: 20 | 30 | 45;
+  masteryMap: Record<string, MasteryState>;
+  lessonCounts: Record<string, number>;
+  syncOutbox: SyncOutboxRecord[];
+  lastSyncedAt: string | null;
+}
+
+function loadPersistedState(): Partial<PersistedSlice> {
+  try {
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
+      const raw = globalThis.localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw) as Partial<PersistedSlice>;
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+  return {};
+}
+
+function savePersistedState(slice: PersistedSlice) {
+  try {
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
+      globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(slice));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 interface AppState {
   profiles: ChildProfileDTO[];
   activeChildId: string | null;
@@ -79,11 +117,21 @@ interface AppState {
   masteryMap: Record<string, MasteryState>;
   lessonCounts: Record<string, number>;
   syncOutbox: SyncOutboxRecord[];
+  lastSyncedAt: string | null;
+  isSyncing: boolean;
 
   selectProfile: (childId: string) => void;
+  addChildProfile: (input: {
+    displayName: string;
+    birthYear: number;
+    ageTier: AgeTier;
+    primaryLearningLang: LanguageCode;
+    mascot: AvatarConfig['mascot'];
+  }) => void;
   setActiveLang: (lang: LanguageCode) => void;
   setDailyLimitMins: (mins: 20 | 30 | 45) => void;
   setSleepingTime: (sleeping: boolean) => void;
+  syncPendingOutbox: () => Promise<boolean>;
   recordAttempt: (params: {
     conceptKey: string;
     lessonType: LessonType;
@@ -94,28 +142,152 @@ interface AppState {
   }) => MasteryState;
 }
 
+const persisted = loadPersistedState();
+
+function persistFromState(s: AppState) {
+  savePersistedState({
+    profiles: s.profiles,
+    activeChildId: s.activeChildId,
+    activeLang: s.activeLang,
+    dailyLimitMins: s.dailyLimitMins,
+    masteryMap: s.masteryMap,
+    lessonCounts: s.lessonCounts,
+    syncOutbox: s.syncOutbox,
+    lastSyncedAt: s.lastSyncedAt,
+  });
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
-  profiles: INITIAL_PROFILES,
-  activeChildId: INITIAL_PROFILES[0].id,
-  activeLang: 'OM',
-  dailyLimitMins: 30,
+  profiles: persisted.profiles?.length ? persisted.profiles : INITIAL_PROFILES,
+  activeChildId: persisted.activeChildId ?? INITIAL_PROFILES[0].id,
+  activeLang: persisted.activeLang ?? 'OM',
+  dailyLimitMins: persisted.dailyLimitMins ?? 30,
   isSleepingTime: false,
-  masteryMap: {},
-  lessonCounts: {},
-  syncOutbox: [],
+  masteryMap: persisted.masteryMap ?? {},
+  lessonCounts: persisted.lessonCounts ?? {},
+  syncOutbox: persisted.syncOutbox ?? [],
+  lastSyncedAt: persisted.lastSyncedAt ?? null,
+  isSyncing: false,
 
   selectProfile: (childId) =>
     set((state) => {
       const found = state.profiles.find((p) => p.id === childId);
-      return {
+      const next = {
+        ...state,
         activeChildId: childId,
         activeLang: found ? found.primaryLearningLang : state.activeLang,
       };
+      persistFromState(next);
+      return next;
     }),
 
-  setActiveLang: (lang) => set({ activeLang: lang }),
-  setDailyLimitMins: (mins) => set({ dailyLimitMins: mins }),
+  addChildProfile: (input) => {
+    const parentId = '01930000-0000-7000-8000-000000000000';
+    const bridgeLang: LanguageCode =
+      input.primaryLearningLang === 'OM' ? 'AM' : input.primaryLearningLang === 'AM' ? 'EN' : 'OM';
+    const newChild: ChildProfileDTO = {
+      id: createSimpleUuidV7(),
+      parentId,
+      displayName: input.displayName.trim(),
+      birthYear: input.birthYear,
+      ageTier: input.ageTier,
+      primaryLearningLang: input.primaryLearningLang,
+      bridgeLang,
+      avatarConfig: {
+        mascot: input.mascot,
+        outfit: 'star_explorer',
+        companion: 'nyala_calf',
+        unlockedItems: ['outfit_star_explorer'],
+      },
+      virtualStars: 10,
+      currentStreakDays: 1,
+    };
+
+    set((state) => {
+      const next = {
+        ...state,
+        profiles: [...state.profiles, newChild],
+        activeChildId: newChild.id,
+        activeLang: newChild.primaryLearningLang,
+      };
+      persistFromState(next);
+      return next;
+    });
+
+    // Fire-and-forget backend sync when API is available
+    void createProfileOnServer(parentId, {
+      displayName: newChild.displayName,
+      birthYear: newChild.birthYear,
+      ageTier: newChild.ageTier,
+      primaryLearningLang: newChild.primaryLearningLang,
+      bridgeLang: newChild.bridgeLang,
+      avatarConfig: newChild.avatarConfig,
+    });
+  },
+
+  setActiveLang: (lang) =>
+    set((state) => {
+      const next = { ...state, activeLang: lang };
+      persistFromState(next);
+      return next;
+    }),
+
+  setDailyLimitMins: (mins) =>
+    set((state) => {
+      const next = { ...state, dailyLimitMins: mins };
+      persistFromState(next);
+      return next;
+    }),
+
   setSleepingTime: (sleeping) => set({ isSleepingTime: sleeping }),
+
+  syncPendingOutbox: async () => {
+    const state = get();
+    const pending = state.syncOutbox.filter((r) => r.status === 'PENDING');
+    if (pending.length === 0) return true;
+    set({ isSyncing: true });
+
+    const masteryUpdates = pending.map((r) => {
+      const parsed = JSON.parse(r.payloadJson);
+      return {
+        id: r.id,
+        childId: parsed.childId as string,
+        conceptKey: parsed.conceptKey as string,
+        languageCode: parsed.languageCode as LanguageCode,
+        attemptsCount: parsed.attemptsCount as number,
+        correctCount: parsed.correctCount as number,
+        masteryScore: parsed.masteryScore as number,
+        easinessFactor: parsed.easinessFactor as number,
+        intervalMinutes: parsed.intervalMinutes as number,
+        nextReviewAt: new Date(parsed.nextReviewAtEpoch ?? Date.now()).toISOString(),
+        lastLessonType: (parsed.recommendedLessonType as string) ?? null,
+        updatedAt: new Date(r.createdAtEpochMs).toISOString(),
+      };
+    });
+
+    const result = await syncOutboxToServer({
+      deviceId: 'urjiikids-web-client',
+      masteryUpdates,
+    });
+
+    if (!result) {
+      set({ isSyncing: false });
+      return false;
+    }
+
+    const syncedIds = new Set(pending.map((p) => p.id));
+    set((s) => {
+      const next = {
+        ...s,
+        isSyncing: false,
+        lastSyncedAt: new Date().toISOString(),
+        syncOutbox: s.syncOutbox.filter((item) => !syncedIds.has(item.id)),
+      };
+      persistFromState(next);
+      return next;
+    });
+    return true;
+  },
 
   recordAttempt: ({ conceptKey, lessonType, isCorrect, score, starsEarned = 0, responseLatencyMs = 1500 }) => {
     const state = get();
@@ -149,16 +321,23 @@ export const useAppStore = create<AppState>((set, get) => ({
     };
 
     const countKey = `${childId}:${lessonType}`;
-    set((s) => ({
-      masteryMap: { ...s.masteryMap, [key]: nextMastery },
-      lessonCounts: { ...s.lessonCounts, [countKey]: (s.lessonCounts[countKey] ?? 0) + 1 },
-      syncOutbox: [...s.syncOutbox, outboxEntry],
-      profiles: s.profiles.map((p) =>
-        p.id === childId ? { ...p, virtualStars: p.virtualStars + starsEarned } : p,
-      ),
-    }));
+    set((s) => {
+      const next = {
+        ...s,
+        masteryMap: { ...s.masteryMap, [key]: nextMastery },
+        lessonCounts: { ...s.lessonCounts, [countKey]: (s.lessonCounts[countKey] ?? 0) + 1 },
+        syncOutbox: [...s.syncOutbox, outboxEntry],
+        profiles: s.profiles.map((p) =>
+          p.id === childId ? { ...p, virtualStars: p.virtualStars + starsEarned } : p,
+        ),
+      };
+      persistFromState(next);
+      return next;
+    });
+
+    // Trigger background sync if online
+    void get().syncPendingOutbox();
 
     return nextMastery;
   },
 }));
-

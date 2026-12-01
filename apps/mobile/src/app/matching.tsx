@@ -77,11 +77,15 @@ export default function MatchingGameScreen() {
   const boardSizeRef = useRef({ width: BOARD_W, height: BOARD_H });
   const round = ROUNDS[roundIdx % ROUNDS.length];
 
-  // Deterministic shuffle per round so right side isn't aligned straight across
+  // Shuffle right side dynamically per round so every playthrough feels fresh
   const rightOrder = useMemo(() => {
     const copy = [...round];
-    return [copy[2], copy[0], copy[3], copy[1]];
-  }, [round]);
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }, [round, roundIdx]);
 
   const leftPos = (id: string) => {
     const idx = round.findIndex((p) => p.id === id);
